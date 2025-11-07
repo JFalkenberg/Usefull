@@ -1,0 +1,109 @@
+Option Explicit
+
+Sub TrennePersonenUndStatus_GHI()
+    
+    Dim wsQuelle As Worksheet
+    Dim wsPersonen As Worksheet
+    Dim wsStatus As Worksheet
+    Dim dict As Object
+    
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim zielRow As Long
+    Dim idCounter As Long
+    Dim i As Long
+    
+    Dim nachname As String
+    Dim vorname As String
+    Dim gebdatVal As Variant
+    Dim key As String
+    
+    Set wsQuelle = ActiveSheet
+    Set dict = CreateObject("Scripting.Dictionary")
+    
+    ' Zielblätter holen oder anlegen
+    On Error Resume Next
+    Set wsPersonen = ThisWorkbook.Worksheets("Personen")
+    Set wsStatus = ThisWorkbook.Worksheets("Statusverlauf")
+    On Error GoTo 0
+    
+    If wsPersonen Is Nothing Then
+        Set wsPersonen = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+        wsPersonen.Name = "Personen"
+    Else
+        wsPersonen.Cells.Clear
+    End If
+    
+    If wsStatus Is Nothing Then
+        Set wsStatus = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+        wsStatus.Name = "Statusverlauf"
+    Else
+        wsStatus.Cells.Clear
+    End If
+    
+    ' Letzte Zeile und Spalte im Quellblatt ermitteln
+    lastRow = wsQuelle.Cells(wsQuelle.Rows.Count, 1).End(xlUp).Row
+    lastCol = wsQuelle.Cells(1, wsQuelle.Columns.Count).End(xlToLeft).Column
+    
+    ' Kopfzeilen setzen
+    ' Personen: eine Zeile pro Person
+    wsPersonen.Range("A1:D1").Value = Array("PersonenID", "Nachname", "Vorname", "Geburtsdatum")
+    
+    ' Statusverlauf:
+    ' PersonenID + komplette Originalzeile, damit nichts verloren geht
+    wsStatus.Cells(1, 1).Value = "PersonenID"
+    wsQuelle.Range(wsQuelle.Cells(1, 1), wsQuelle.Cells(1, lastCol)).Copy Destination:=wsStatus.Cells(1, 2)
+    
+    idCounter = 1
+    zielRow = 2
+    
+    ' Alle Datenzeilen im Quellblatt durchgehen
+    For i = 2 To lastRow
+        
+        ' Personeninfos aus Spalten G, H, I
+        nachname = Trim(CStr(wsQuelle.Cells(i, 7).Value)) ' Spalte G
+        vorname = Trim(CStr(wsQuelle.Cells(i, 8).Value))  ' Spalte H
+        gebdatVal = wsQuelle.Cells(i, 9).Value            ' Spalte I (Geburtsdatum)
+        
+        ' Schlüssel für eindeutige Person bilden
+        ' Kombination aus Nachname | Vorname | Geburtsdatum
+        ' Geburtsdatum wird, wenn möglich, normiert
+        If IsDate(gebdatVal) Then
+            key = UCase$(nachname) & "|" & UCase$(vorname) & "|" & Format(gebdatVal, "yyyy-mm-dd")
+        Else
+            key = UCase$(nachname) & "|" & UCase$(vorname) & "|" & UCase$(Trim(CStr(gebdatVal)))
+        End If
+        
+        ' Nur Datensätze berücksichtigen, bei denen die Person mindestens halbwegs definiert ist
+        If Len(nachname) > 0 Or Len(vorname) > 0 Or Not IsEmpty(gebdatVal) Then
+            
+            ' Wenn Person noch nicht existiert -> neue ID vergeben und in "Personen" schreiben
+            If Not dict.exists(key) Then
+                dict.Add key, idCounter
+                
+                wsPersonen.Cells(idCounter + 1, 1).Value = idCounter          ' PersonenID
+                wsPersonen.Cells(idCounter + 1, 2).Value = nachname           ' Nachname
+                wsPersonen.Cells(idCounter + 1, 3).Value = vorname            ' Vorname
+                wsPersonen.Cells(idCounter + 1, 4).Value = gebdatVal          ' Geburtsdatum (roh übernommen)
+                
+                idCounter = idCounter + 1
+            End If
+            
+            ' Zeile in Statusverlauf schreiben:
+            ' Spalte A = PersonenID, dahinter die komplette Originalzeile (alle Infos bleiben erhalten)
+            wsStatus.Cells(zielRow, 1).Value = dict(key)
+            wsQuelle.Range(wsQuelle.Cells(i, 1), wsQuelle.Cells(i, lastCol)).Copy _
+                Destination:=wsStatus.Cells(zielRow, 2)
+            
+            zielRow = zielRow + 1
+        
+        End If
+        
+    Next i
+    
+    MsgBox "Aufteilung abgeschlossen." & vbCrLf & _
+           (idCounter - 1) & " eindeutige Personen in 'Personen'." & vbCrLf & _
+           (zielRow - 2) & " Verlaufsdatensätze in 'Statusverlauf'.", _
+           vbInformation, "Fertig"
+    
+End Sub
