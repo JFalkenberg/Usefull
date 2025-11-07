@@ -1,0 +1,69 @@
+Option Explicit
+
+Sub ErstelleBereinigteKopie_OhneNN()
+
+    Dim wsQuelle As Worksheet
+    Dim wsZiel As Worksheet
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim zielRow As Long
+    Dim i As Long
+    Dim txt As String
+    Dim istNN As Boolean
+
+    ' Quellblatt = aktives Blatt
+    Set wsQuelle = ActiveSheet
+
+    ' Neues Blatt "Bereinigt_NN" holen oder anlegen
+    On Error Resume Next
+    Set wsZiel = ThisWorkbook.Worksheets("Bereinigt_NN")
+    On Error GoTo 0
+
+    If wsZiel Is Nothing Then
+        Set wsZiel = ThisWorkbook.Worksheets.Add(After:=wsQuelle)
+        wsZiel.Name = "Bereinigt_NN"
+    Else
+        wsZiel.Cells.Clear
+    End If
+
+    ' Letzte genutzte Zeile und Spalte im Quellblatt ermitteln
+    lastRow = wsQuelle.Cells(wsQuelle.Rows.Count, 1).End(xlUp).Row
+    lastCol = wsQuelle.Cells(1, wsQuelle.Columns.Count).End(xlToLeft).Column
+
+    ' Kopfzeile kopieren
+    wsQuelle.Range(wsQuelle.Cells(1, 1), wsQuelle.Cells(1, lastCol)).Copy _
+        Destination:=wsZiel.Cells(1, 1)
+
+    zielRow = 2
+
+    ' Alle Zeilen durchlaufen
+    For i = 2 To lastRow
+
+        ' Text aus Spalte G (7) holen und bereinigen
+        txt = Trim(CStr(wsQuelle.Cells(i, 7).Value))
+
+        ' Standard: nicht NN
+        istNN = False
+
+        ' Wenn etwas drin steht: prüfen, ob es mit "NN" beginnt
+        ' NN immer groß, daher auf Großbuchstaben normieren
+        If Len(txt) > 0 Then
+            If Left$(UCase$(txt), 2) = "NN" Then
+                istNN = True
+            End If
+        End If
+
+        ' Nur Zeilen übernehmen, die NICHT als NN markiert sind
+        If Not istNN Then
+            wsQuelle.Range(wsQuelle.Cells(i, 1), wsQuelle.Cells(i, lastCol)).Copy _
+                Destination:=wsZiel.Cells(zielRow, 1)
+            zielRow = zielRow + 1
+        End If
+
+    Next i
+
+    MsgBox "Bereinigte Kopie erstellt: '" & wsZiel.Name & "'" & vbCrLf & _
+           (zielRow - 2) & " Zeilen ohne NN-Markierung übernommen.", _
+           vbInformation, "Fertig"
+
+End Sub
